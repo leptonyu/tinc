@@ -1880,20 +1880,27 @@ void handle_incoming_vpn_data(void *data, int flags) {
 	sockaddr_t addr = {0};
 	socklen_t addrlen = sizeof(addr);
 
-	pkt.offset = 0;
-	ssize_t len = recvfrom(ls->udp.fd, (void *)DATA(&pkt), MAXSIZE, 0, &addr.sa, &addrlen);
+	for(;;) {
+		pkt.offset = 0;
+		addrlen = sizeof(addr);
+		ssize_t len = recvfrom(ls->udp.fd, (void *)DATA(&pkt), MAXSIZE, MSG_DONTWAIT, &addr.sa, &addrlen);
 
-	if(len <= 0 || (size_t)len > MAXSIZE) {
-		if(!sockwouldblock(sockerrno)) {
+		if(len < 0) {
+			if(sockwouldblock(sockerrno)) {
+				break;
+			}
+
 			logger(DEBUG_ALWAYS, LOG_ERR, "Receiving packet failed: %s", sockstrerror(sockerrno));
+			return;
 		}
 
-		return;
+		if((size_t)len > MAXSIZE) {
+			continue;
+		}
+
+		pkt.len = len;
+		handle_incoming_vpn_packet(ls, &pkt, &addr);
 	}
-
-	pkt.len = len;
-
-	handle_incoming_vpn_packet(ls, &pkt, &addr);
 #endif
 }
 
